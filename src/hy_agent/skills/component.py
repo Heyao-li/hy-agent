@@ -1,6 +1,6 @@
-"""SkillComponent - 把技能系统适配为通用 Component
+"""SkillComponent - 把技能系统适配为通用 Provider
 
-任何 agent 只要在 ContextManager 里装配本组件，
+任何 agent 只要在 Context 里装配本组件，
 即可获得"技能索引注入 + load_skill 三件套工具"。
 组件内部持有 per-agent 的 SkillSession，多 agent 隔离。
 """

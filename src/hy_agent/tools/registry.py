@@ -1,5 +1,6 @@
 """Tool registry for managing available tools"""
-from typing import Dict, Optional, List, Any
+from typing import Any, Dict, List, Optional
+
 from .base import Tool
 
 
@@ -61,21 +62,3 @@ class ToolRegistry:
 
     def __len__(self) -> int:
         return len(self._tools)
-
-
-_default_registry = ToolRegistry()
-
-
-def get_default_registry() -> ToolRegistry:
-    """Get the default global tool registry"""
-    return _default_registry
-
-
-def register_tool(tool: Tool) -> None:
-    """Register a tool to the default registry"""
-    _default_registry.register(tool)
-
-
-def get_tool(name: str) -> Optional[Tool]:
-    """Get a tool from the default registry"""
-    return _default_registry.get(name)

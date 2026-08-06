@@ -6,24 +6,14 @@
 from .context import Context, LLMCall
 from .dcp import DCP
 from .history import History
-from .providers import (
-    Component,
-    PromptProvider,
-    Provider,
-    SystemPromptComponent,
-    ToolComponent,
-    ToolProvider,
-)
+from .providers import PromptProvider, Provider, ToolProvider
 
 __all__ = [
     "Context",
     "LLMCall",
     "Provider",
-    "Component",
     "PromptProvider",
-    "SystemPromptComponent",
     "ToolProvider",
-    "ToolComponent",
     "History",
     "DCP",
 ]

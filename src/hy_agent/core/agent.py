@@ -15,7 +15,7 @@ logger = get_logger(__name__)
 
 
 class Agent(ABC):
-    """Agent基类：持有 ContextManager，任何组件可插拔"""
+    """Agent基类：持有 Context，任何组件可插拔"""
 
     MAX_TOOL_ROUNDS = 20
 

@@ -53,9 +53,3 @@ class ToolProvider(Provider):
 
     def provide_tools(self) -> List[Tool]:
         return self.tools
-
-
-# 兼容旧名（从 core.component 迁移而来）
-Component = Provider
-SystemPromptComponent = PromptProvider
-ToolComponent = ToolProvider

@@ -44,7 +44,6 @@ class Context:
 
     def __init__(
         self,
-        components: Optional[List[Provider]] = None,
         *,
         system_prompt: Union[str, List[str]] = "",
         tools: Union[Tool, List[Tool], Provider, List[Provider], None] = None,
@@ -59,10 +58,6 @@ class Context:
         self.dcp = dcp or DCP()
         self._tool_schemas_cache: Optional[List[Dict]] = None
         self._tools_registry_cache = None
-
-        # 兼容旧用法：ContextManager([组件...]) 位置参数
-        for comp in components or []:
-            self.add_provider(comp)
 
         # 声明式装配
         if system_prompt:
@@ -84,10 +79,6 @@ class Context:
         """装配任意可插拔能力单元"""
         self._providers.append(provider)
         self._invalidate_tool_cache()
-
-    def add_component(self, provider: Provider) -> None:
-        """add_provider 的兼容别名"""
-        self.add_provider(provider)
 
     def add_system_prompt(self, prompt: Union[str, List[str]]) -> None:
         """快捷地追加提示词"""
@@ -144,9 +135,6 @@ class Context:
 
     def get_providers(self) -> List[Provider]:
         return list(self._providers)
-
-    def get_components(self) -> List[Provider]:
-        return self.get_providers()
 
     def _invalidate_tool_cache(self) -> None:
         self._tool_schemas_cache = None

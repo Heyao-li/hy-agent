@@ -1,17 +1,15 @@
-"""MCPComponent - 把 MCP server 集合适配为通用 Component
+"""MCPComponent - 把 MCP server 集合适配为通用 Provider
 
-任何 agent 只要在 ContextManager 里装配本组件：
+任何 agent 只要在 Context 里装配本组件：
 - prepare(): 惰性连接所有绑定 server，拉取工具 schema（幂等，支持运行期新增 server）
 - provide_tools(): 暴露全部远端工具（MCPTool 适配器，支持命名空间前缀）
 - provide_context(): 注入资源/提示词清单（惰性，不拉内容，防 token 爆）
-- teardown(): 关闭持有的连接（ContextManager.close() 自动触发）
+- teardown(): 关闭持有的连接（Context.close() 自动触发）
 
 用法:
     manager = MCPManager([...])
-    agent = SimpleAgent(..., context=ContextManager([
-        MCPComponent(manager),   # 装配全部 server
-        # 或 MCPComponent(manager, servers=["db"]) 只装配部分
-    ]))
+    ctx = Context(mcp=manager)   # 装配全部 server
+    # 或传 MCPServerConfig / list[MCPServerConfig]
 """
 from typing import List, Optional
 
