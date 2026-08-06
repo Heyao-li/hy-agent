@@ -1,4 +1,5 @@
 from typing import AsyncGenerator, Optional
+import json
 from openai import AsyncOpenAI
 # 导入统一配置
 from ..config.llm_settings import llm_settings
@@ -11,7 +12,6 @@ logger = get_logger(__name__)
 class LLM:
     """
     兼容OpenAI接口标准的大模型异步客户端
-    支持流式/非流式两种输出模式
     """
     def __init__(
         self,
@@ -38,78 +38,72 @@ class LLM:
         )
         logger.debug(f"LLM客户端初始化完成，默认模型：{self.model}")
 
-    async def thinking(
+
+    async def chat(
         self,
         messages: list[dict],
+        tools: Optional[list[dict]] = None,
         temperature: float = 0.0,
         max_tokens: int = 8192
-    ) -> Optional[str]:
-        """非流式一次性完整返回结果"""
-        logger.debug(
-            f"发起非流式调用 | 模型:{self.model} | temp:{temperature} | max_completion_tokens:{max_tokens}"
-        )
-        try:
-            response = await self.client.chat.completions.create(
-                model=self.model,
-                messages=messages,
-                temperature=temperature,
-                max_completion_tokens=max_tokens, 
-                stream=False
-            )
-            # 打印token消耗，用于监控计费
-            usage = response.usage
-            logger.info(
-                f"非流式调用成功 | 输入token:{usage.prompt_tokens} 输出token:{usage.completion_tokens}"
-            )
-            content = response.choices[0].message.content
-            return content
+    ) -> Optional[dict]:
+        """OpenAI 原生 function calling，非流式一次返回
 
-        except Exception as e:
-            # 增加exc_info打印完整堆栈
-            logger.error(f"非流式调用模型异常: {str(e)}", exc_info=True)
-            return None
+        Args:
+            messages: 对话消息列表
+            tools: OpenAI function calling 的 tools schema 列表
 
-    async def stream_thinking(
-        self,
-        messages: list[dict],
-        temperature: float = 0.0,
-        max_tokens: int = 8192
-    ) -> AsyncGenerator[str, None]:
-        """
-        异步流式生成器，逐块yield文本分片
+        Returns:
+            dict: {"content", "tool_calls", "message", "finish_reason"}
+            tool_calls 为 None 或 [{"id", "name", "arguments"}]，arguments 已解析为 dict
         """
         logger.debug(
-            f"发起流式调用 | 模型:{self.model} | temp:{temperature} | max_completion_tokens:{max_tokens}"
+            f"发起原生工具调用 | 模型:{self.model} | temp:{temperature} | tools数量:{len(tools) if tools else 0}"
         )
-        full_content = ""
         try:
-            response = await self.client.chat.completions.create(
+            kwargs = dict(
                 model=self.model,
                 messages=messages,
                 temperature=temperature,
                 max_completion_tokens=max_tokens,
-                stream=True,
-                stream_options={"include_usage": True}
+                stream=False
             )
+            if tools:
+                kwargs["tools"] = tools
 
-            async for chunk in response:
-                # 尾部chunk携带usage，无choices，直接跳过
-                if not chunk.choices:
-                    # 捕获末尾token消耗日志
-                    if chunk.usage:
-                        usage = chunk.usage
-                        logger.info(
-                            f"流式调用完成 | 输入token:{usage.prompt_tokens} 输出token:{usage.completion_tokens} 总输出字符:{len(full_content)}"
-                        )
-                    continue
-                content = chunk.choices[0].delta.content
-                if content is not None:
-                    full_content += content
-                    yield content
-                        
-            # 生成器正常结束，空return，不带任何值
-            return 
+            response = await self.client.chat.completions.create(**kwargs)
+            usage = response.usage
+            logger.info(
+                f"原生调用成功 | 输入token:{usage.prompt_tokens} 输出token:{usage.completion_tokens}"
+            )
+            message = response.choices[0].message
+            content = message.content
+
+            tool_calls = None
+            if message.tool_calls:
+                tool_calls = []
+                for tc in message.tool_calls:
+                    arguments = {}
+                    if tc.function.arguments:
+                        try:
+                            arguments = json.loads(tc.function.arguments)
+                        except json.JSONDecodeError:
+                            logger.warning(
+                                f"工具 {tc.function.name} 的 arguments 解析失败: {tc.function.arguments}"
+                            )
+                            arguments = {}
+                    tool_calls.append({
+                        "id": tc.id,
+                        "name": tc.function.name,
+                        "arguments": arguments,
+                    })
+
+            return {
+                "content": content,
+                "tool_calls": tool_calls,
+                "message": message.model_dump(mode="json"),
+                "finish_reason": response.choices[0].finish_reason,
+            }
+
         except Exception as e:
-            logger.error(f"流式调用模型异常: {str(e)}", exc_info=True)
-            # 异常分支只写空return，禁止return None / return 字符串
-            return
+            logger.error(f"原生工具调用模型异常: {str(e)}", exc_info=True)
+            return None

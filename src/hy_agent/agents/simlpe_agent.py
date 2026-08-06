@@ -4,7 +4,6 @@ from ..tools.registry import ToolRegistry
 from typing import Optional
 from ..core.logger import get_logger
 from ..core.message import Message
-import re
 
 # 全局读取配置单例
 logger = get_logger(__name__)
@@ -14,6 +13,7 @@ class SimpleAgent(Agent):
     """"
     定义一个最简单的agent，只能执行预定义的工具
     """
+    MAX_TOOL_ROUNDS = 20
     def __init__(self, name: str, llm: LLM, system_prompt:str, tool_registry: Optional[ToolRegistry] = None,enable_tool_calling: bool = True):
         super().__init__(name, llm, system_prompt)
         self.tool_registry = tool_registry
@@ -22,129 +22,82 @@ class SimpleAgent(Agent):
         logger.info(f"SimpleAgent(name={self.name}),初始化完成,tool_registry={self.tool_registry},enable_tool_calling={self.enable_tool_calling}")
 
 
-    async def run(self, input_text: str, stream: bool = False, tool_retries: int = 3, **kwargs) -> str:
+    async def run(self, input_text: str, tool_retries: int = 3, **kwargs) -> str:
         """
-        重写的运行方法 - 实现简单对话逻辑，支持可选工具调用
-        """
+         统一入口，仅非流式
 
+        语义说明:
+        - 工具调用轮数不设上限(有安全上限防死循环),模型想调多少次调多少次
+        - tool_retries 是「某次工具执行失败后,把报错回填给模型让其重新输出」的连续重试次数
+        - 一轮中所有工具成功则重置计数;连续失败达到 tool_retries 次则放弃本轮
+        """
         logger.info(f"SimpleAgent(name={self.name}),开始运行,输入文本:{input_text}")
 
-        # 初始化消息列表
-        messages = []
-
-        # 获取系统提示词，系统提示词应该是agent的系统提示词，包含工具信息
-        enhanced_system_prompt = self.get_enhanced_system_prompt()
-        messages.append({"role": "system", "content": enhanced_system_prompt})
-
-        #根据历史交流添加信息
+        messages = [{"role": "system", "content": self.get_enhanced_system_prompt()}]
         if self._history:
-            for mes in self._history:
-                messages.append({"role": mes.role, "content": mes.content})
-
-        # 添加用户输入
+            messages.extend({"role": mes.role, "content": mes.content} for mes in self._history)
         messages.append({"role": "user", "content": input_text})
 
-        if not self.enable_tool_calling and not stream:
-            response = await self.llm.thinking(messages)
-            if response:
-                # 记录历史交流
-                self.add_message(Message(role="user", content=input_text))
-                self.add_message(Message(role="assistant", content=response))
-                logger.info(f"SimpleAgent(name={self.name}),运行完成,输出文本:{response}")
-            return response
-        
-        if not self.enable_tool_calling and stream:
-            full_text = ""
-            async for chunk in self.llm.stream_thinking(messages):
-                if chunk is not None:
-                    full_text += chunk
-                    print(chunk, end="")
+        tools = self.tool_registry.list_tool_schemas() if (self.enable_tool_calling and self.tool_registry) else None
 
-            self.add_message(Message(role="user", content=input_text))
-            self.add_message(Message(role="assistant", content=full_text))
-            logger.info(f"\n\n【流式拼接完整文本】\n{full_text}")
-            return full_text
-        
-        return await self.run_with_tool_calling(messages, input_text, stream, tool_retries, **kwargs)
-
-
-
-    def get_enhanced_system_prompt(self) -> str:
-        """
-        获取增强后的系统提示词，包含工具信息
-        """
-        base_prompt = self.system_prompt or "你是一个有用的Ai助手"
-
-        if not self.enable_tool_calling or not self.tool_registry:
-            return base_prompt
-        
-        #获取工具描述
-        tool_descriptions = self.tool_registry.get_tool_descriptions()
-        if not tool_descriptions or tool_descriptions == "暂无可用工具":
-            return base_prompt
-        
-        tools_section = "\n\n## 可用工具\n"
-        tools_section += "你可以使用以下工具来帮助回答问题:\n"
-        tools_section += tool_descriptions + "\n"
-
-        tools_section += "\n## 工具调用格式\n"
-        tools_section += "当需要使用工具时，请使用以下格式:\n"
-        tools_section += "`[TOOL_CALL:{tool_name}:{parameters}]`\n"
-        tools_section += "例如:`[TOOL_CALL:search:Python编程]` 或 `[TOOL_CALL:memory:recall=用户信息]`\n\n"
-        tools_section += "工具调用结果会自动插入到对话中，然后你可以基于结果继续回答。\n"
-
-        
-        return base_prompt + tools_section
-    
-    async def run_with_tool_calling(self, messages: list, input_text: str, stream: bool = False, tool_retries: int = 3, **kwargs) -> str:
-        """
-        重写的运行方法 - 实现简单对话逻辑，支持可选工具调用
-        """
-        current_iter = 0
         final_response = ""
+        consecutive_failures = 0
+        tool_rounds = 0
 
-        while current_iter < tool_retries:
-            current_iter += 1
-
-            if stream:
-                response = ""
-                async for chunk in self.llm.stream_thinking(messages):
-                    if chunk is not None:
-                        response += chunk
-                        print(chunk, end="")
-                logger.debug(f"\n\n【流式拼接完整文本】\n{response}")
-            else:
-                response = await self.llm.thinking(messages)
-                logger.debug(f"\n\n【非流式拼接完整文本】\n{response}")
-
-            # 检查是否有工具调用
-            tool_calls = self._parse_tool_calls(response)
-            if tool_calls:
-                # 处理工具调用
-                logger.debug(f"检测到 {len(tool_calls)} 个工具调用,工具调用列表:{tool_calls}")
-                # 执行所有工具调用并且收集结果
-                tool_results = []
-                clean_response = response
-                for call in tool_calls:
-                    result = await self._execute_tool_call(call['tool_name'], call['parameters'])
-                    tool_results.append(result)
-                    # 从响应中移除工具调用标记
-                    clean_response = clean_response.replace(call['original'], "")
-
-                # 构建包含工具结果的消息
-                messages.append({"role": "assistant", "content": clean_response})
-
-                # 添加工具结果
-                tool_results_text = "\n\n".join(tool_results)
-                messages.append({"role": "user", "content": f"工具执行结果:\n{tool_results_text}\n\n请基于这些结果给出完整的回答。"})
-
+        while True:
+            response = await self.llm.chat(messages, tools=tools)
+            if not response:
+                consecutive_failures += 1
+                logger.error(
+                    f"SimpleAgent(name={self.name}),模型调用失败,第{consecutive_failures}次(共允许{tool_retries}次)"
+                )
+                if consecutive_failures >= tool_retries:
+                    break
                 continue
 
-            final_response = response
+            if response["tool_calls"]:
+                tool_rounds += 1
+                if tool_rounds > self.MAX_TOOL_ROUNDS:
+                    logger.error(
+                        f"SimpleAgent(name={self.name}),工具调用轮次超过安全上限:{self.MAX_TOOL_ROUNDS}"
+                    )
+                    break
+                messages.append(response["message"])
+                logger.debug(f"检测到 {len(response['tool_calls'])} 个工具调用:{response['tool_calls']}")
+
+                round_failed = False
+                for call in response["tool_calls"]:
+                    ok, content = await self._execute_tool_call(call["name"], call["arguments"])
+                    if not ok:
+                        round_failed = True
+                    messages.append({
+                        "role": "tool",
+                        "tool_call_id": call["id"],
+                        "content": content,
+                    })
+
+                if round_failed:
+                    consecutive_failures += 1
+                    if consecutive_failures >= tool_retries:
+                        logger.error(
+                            f"SimpleAgent(name={self.name}),工具调用连续失败{consecutive_failures}次,达到重试上限,放弃"
+                        )
+                        final_response = "工具调用连续失败,请稍后重试或换个问法"
+                        break
+                    # 报错已作为 role=tool 的内容回填,模型下一轮看到报错会修正后重新输出
+                    logger.warning(
+                        f"SimpleAgent(name={self.name}),本轮有工具执行失败,回填报错让模型重试(第{consecutive_failures}次)"
+                    )
+                    continue
+
+                consecutive_failures = 0
+                continue
+
+            final_response = response["content"] or ""
             break
-        
-        if current_iter >= tool_retries and not final_response:
-            final_response = self.llm.thinking(messages)
+
+        if not final_response:
+            final_response = "未获取到模型回复"
 
         self.add_message(Message(role="user", content=input_text))
         self.add_message(Message(role="assistant", content=final_response))
@@ -152,33 +105,29 @@ class SimpleAgent(Agent):
         logger.info(f"SimpleAgent(name={self.name}),运行完成,输出文本:{final_response}")
 
         return final_response
+
+    def get_enhanced_system_prompt(self) -> str:
+        """
+        获取系统提示词，工具信息由原生 function calling 的 tools schema 承载
+        """
+        return self.system_prompt or "你是一个有用的Ai助手"
     
 
-    def _parse_tool_calls(self, response: str) -> list:
+    async def _execute_tool_call(self, tool_name: str, parameters: dict) -> tuple:
         """
-        从响应中解析工具调用
-        """
-        tool_calls = []
-        pattern = r'\[TOOL_CALL:([^:]+):([^\]]+)\]'
-        matches = re.findall(pattern, response)
-        for tool_call in matches:
-            tool_name, parameters = tool_call
-            tool_calls.append({"original": f"[TOOL_CALL:{tool_name}:{parameters}]", "tool_name": tool_name, "parameters": parameters})
-        return tool_calls
+        原生工具调用执行,返回 (是否成功, 要回填给模型的 tool content)
 
-
-    async def _execute_tool_call(self, tool_name: str, parameters: str) -> str:
-        """
-        执行工具调用
+        - 成功: (True, 工具结果文本)
+        - 失败: (False, 报错信息文本) —— 供 run 回填让模型重新输出
         """
         if not self.tool_registry:
-            return "工具注册器未初始化"
+            return False, "工具注册器未初始化"
         try:
             result = await self.tool_registry.execute_tool(tool_name, parameters)
-            return f"工具 {tool_name} 执行结果:\n{result}"
+            return True, f"工具 {tool_name} 执行结果:\n{result}"
 
         except Exception as e:
-            return f"工具调用失败:{str(e)}"
+            return False, f"工具 {tool_name} 执行失败(报错信息请参考以下内容修正后再试):\n{str(e)}"
         
     def add_tool(self, tool) -> None:
         """添加工具到Agent（便利方法）"""

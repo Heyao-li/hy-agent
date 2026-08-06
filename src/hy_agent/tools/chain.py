@@ -38,5 +38,7 @@ class ToolChain:
     def __len__(self) -> int:
         return len(self.tools)
 
+
+    #迭代器协议，用于遍历工具链中的工具，有了这个for tools in ToolChain() 就可以遍历工具链中的工具了
     def __iter__(self):
         return iter(self.tools)
