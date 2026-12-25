@@ -106,6 +106,12 @@ class LLM:
                 "tool_calls": tool_calls,
                 "message": message.model_dump(mode="json"),
                 "finish_reason": response.choices[0].finish_reason,
+                # usage 必须回传：运行时靠它累计成本，评测靠它算每题花多少钱
+                "usage": {
+                    "prompt_tokens": usage.prompt_tokens,
+                    "completion_tokens": usage.completion_tokens,
+                    "total_tokens": usage.total_tokens,
+                },
             }
 
         except Exception as e:

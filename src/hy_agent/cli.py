@@ -1,0 +1,140 @@
+"""`hy` 命令行入口
+
+v0.1 只有一个子命令：`hy impact`。
+其余命令（ask / nightly）在后续版本按产品路线加入，不提前挖空壳。
+
+用法：
+    uv run hy impact --base HEAD~1
+    uv run hy impact --base HEAD~1 --engine agent
+    uv run hy impact --base HEAD~1 --json
+"""
+from __future__ import annotations
+
+import argparse
+import asyncio
+import json
+import sys
+from pathlib import Path
+from typing import List, Optional
+
+from .repo import GitError, repo_root
+
+ENGINES = ("static", "agent", "hybrid")
+
+
+def build_parser() -> argparse.ArgumentParser:
+    parser = argparse.ArgumentParser(
+        prog="hy",
+        description="hy —— 只读的代码影响分析 agent",
+    )
+    sub = parser.add_subparsers(dest="command", required=True)
+
+    impact = sub.add_parser("impact", help="分析一次变更的影响面、建议测试与风险")
+    impact.add_argument(
+        "--base", default="HEAD~1", help="对比基准（默认 HEAD~1，也可传 sha 或分支）"
+    )
+    impact.add_argument(
+        "--root", default=None, help="仓库路径（默认自动向上找 git 根目录）"
+    )
+    impact.add_argument(
+        "--engine",
+        default="static",
+        choices=ENGINES,
+        help="static=纯静态基线，agent=只读 agent，hybrid=静态打底+agent 校验",
+    )
+    impact.add_argument("--json", action="store_true", help="输出 JSON 而不是 Markdown")
+    impact.add_argument(
+        "--trace", default=None, help="把 agent 事件流写到这个 jsonl 文件"
+    )
+    impact.add_argument("--max-rounds", type=int, default=12, help="agent 最大工具轮次")
+    return parser
+
+
+def _resolve_root(raw: Optional[str]) -> Path:
+    try:
+        return repo_root(raw or ".")
+    except GitError as e:
+        raise SystemExit(f"不是 git 仓库或无法读取：{e}") from e
+
+
+def _make_trace_writer(path: str):
+    target = Path(path)
+    target.parent.mkdir(parents=True, exist_ok=True)
+    handle = target.open("w", encoding="utf-8")
+
+    def write(event: dict) -> None:
+        handle.write(json.dumps(event, ensure_ascii=False) + "\n")
+        handle.flush()
+
+    return write, handle
+
+
+def _run_impact(args) -> int:
+    root = _resolve_root(args.root)
+    engine = args.engine
+
+    if engine in ("agent", "hybrid"):
+        from .core.llm import LLM
+
+        try:
+            llm = LLM()
+        except ValueError as e:
+            print(f"[hy] 缺少模型配置，自动降级为 static 引擎：{e}", file=sys.stderr)
+            engine = "static"
+        else:
+            return asyncio.run(_run_agent_impact(args, root, llm, engine))
+
+    from .tasks.impact import static_impact
+
+    report = static_impact(root, args.base)
+    _print_report(report, as_json=args.json)
+    return 0
+
+
+async def _run_agent_impact(args, root: Path, llm, engine: str) -> int:
+    from .tasks.impact import agent_impact, hybrid_impact
+
+    write, handle = (None, None)
+    if args.trace:
+        write, handle = _make_trace_writer(args.trace)
+
+    try:
+        runner = agent_impact if engine == "agent" else hybrid_impact
+        result, report = await runner(
+            llm, root, args.base, max_rounds=args.max_rounds, on_event=write
+        )
+    finally:
+        if handle is not None:
+            handle.close()
+
+    if args.trace:
+        print(f"[hy] 事件流已写入 {args.trace}", file=sys.stderr)
+    print(
+        f"[hy] stop={result.stop_reason.value} rounds={result.rounds} "
+        f"tools={len(result.steps)} tokens={result.usage.get('total_tokens', 0)}",
+        file=sys.stderr,
+    )
+    _print_report(report, as_json=args.json)
+    return 0 if report.affected or report.tests else 1
+
+
+def _print_report(report, *, as_json: bool) -> None:
+    if as_json:
+        print(json.dumps(report.to_dict(), ensure_ascii=False, indent=2))
+    else:
+        print(report.to_markdown())
+
+
+def main(argv: Optional[List[str]] = None) -> int:
+    parser = build_parser()
+    args = parser.parse_args(argv)
+
+    if args.command == "impact":
+        return _run_impact(args)
+
+    parser.error(f"未知命令 {args.command}")
+    return 2
+
+
+if __name__ == "__main__":  # pragma: no cover
+    raise SystemExit(main())

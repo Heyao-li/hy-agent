@@ -1,0 +1,28 @@
+{
+  "note": "评测集。base 用 `A..B` 形式的 git range；labels 必须人工标注后才计入分数。示例任务只用来跑通流程，不能用来下结论。",
+  "tasks": [
+    {
+      "name": "c2b2e90 工具兼容 openai schema 格式",
+      "base": "c2b2e90~1..c2b2e90",
+      "example": true,
+      "hint_changed": [
+        "src/hy_agent/agents/simlpe_agent.py",
+        "src/hy_agent/core/llm.py",
+        "src/hy_agent/tools/base.py",
+        "src/hy_agent/tools/chain.py",
+        "src/hy_agent/tools/registry.py"
+      ],
+      "labels": {
+        "affected": [
+          "src/hy_agent/agents/simlpe_agent.py",
+          "src/hy_agent/core/llm.py",
+          "src/hy_agent/tools/base.py",
+          "src/hy_agent/tools/chain.py",
+          "src/hy_agent/tools/registry.py"
+        ],
+        "tests": []
+      },
+      "note": "示例任务：这次提交把工具 schema 改成 OpenAI 格式，改动全部落在源码、仓库当时还没有 tests/。仅验证评测管线可运行。"
+    }
+  ]
+}

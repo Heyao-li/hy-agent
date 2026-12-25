@@ -3,6 +3,7 @@
 统一管理 tool / mcp / skill / 提示词 / 历史信息 / 上下文压缩（DCP），
 并为单次大模型调用组装完整载荷。
 """
+from .budget import BudgetReport, budget_report, estimate_tokens
 from .context import Context, LLMCall
 from .dcp import DCP
 from .history import History
@@ -16,4 +17,7 @@ __all__ = [
     "ToolProvider",
     "History",
     "DCP",
+    "BudgetReport",
+    "budget_report",
+    "estimate_tokens",
 ]
