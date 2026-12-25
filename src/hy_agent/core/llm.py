@@ -1,11 +1,10 @@
-from typing import AsyncGenerator, Optional
+from typing import Optional
 import json
 from openai import AsyncOpenAI
-# 导入统一配置
-from ..config.llm_settings import llm_settings
+# 导入统一配置（惰性读取，缺少 .env 时不影响 import）
+from ..config.llm_settings import get_llm_settings
 from .logger import get_logger
 
-# 全局读取配置单例
 logger = get_logger(__name__)
 
 
@@ -21,14 +20,19 @@ class LLM:
         timeout: Optional[int] = None
     ):
         # 优先级：手动传入参数 > 环境配置settings
-        self.model = model or llm_settings.MODEL_NAME
-        self.api_key = api_key or llm_settings.API_KEY
-        self.base_url = base_url or str(llm_settings.BASE_URL)
-        self.timeout = timeout or llm_settings.TIMEOUT
+        settings = get_llm_settings()
+        self.model = model or settings.MODEL_NAME
+        self.api_key = api_key or settings.API_KEY
+        base_url = base_url or settings.BASE_URL
+        self.timeout = timeout or settings.TIMEOUT
 
-        # 必填参数强校验
-        if not all([self.model, self.api_key, self.base_url]):
-            raise ValueError("模型名称、API密钥、服务地址必须手动传入或在.env配置文件中定义！")
+        # 必填参数强校验（注意 base_url 为空时不能 str(None) 后参与判断）
+        if not all([self.model, self.api_key, base_url]):
+            raise ValueError(
+                "模型名称、API密钥、服务地址必须手动传入或在.env配置文件中定义！"
+                "（LLM_MODEL_NAME / LLM_API_KEY / LLM_BASE_URL）"
+            )
+        self.base_url = str(base_url)
 
         # 初始化异步客户端
         self.client = AsyncOpenAI(

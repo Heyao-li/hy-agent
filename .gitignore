@@ -28,6 +28,12 @@ ENV/
 # Environment variables
 .env
 
+# Runtime output
+logs/
+.logs/
+.pytest_cache/
+.ruff_cache/
+.mypy_cache/
 # IDE
 .vscode/
 .idea/

@@ -95,7 +95,7 @@ class Agent(ABC):
 
         await self.context.prepare_all()
 
-        call: LLMCall = self.context.build_call(input_text)
+        call: LLMCall = await self.context.build_call(input_text)
         messages = call.messages
         tools = call.tools
         max_rounds = max_tool_rounds or self.MAX_TOOL_ROUNDS
@@ -133,13 +133,13 @@ class Agent(ABC):
                 )
 
                 round_failed = False
-                for call in response["tool_calls"]:
-                    ok, content = await self._execute_tool_call(registry, call)
+                for tool_call in response["tool_calls"]:
+                    ok, content = await self._execute_tool_call(registry, tool_call)
                     if not ok:
                         round_failed = True
                     messages.append({
                         "role": "tool",
-                        "tool_call_id": call["id"],
+                        "tool_call_id": tool_call["id"],
                         "content": content,
                     })
 

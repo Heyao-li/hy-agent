@@ -201,11 +201,11 @@ class Context:
         self._tools_registry_cache = registry
         return self._tools_registry_cache
 
-    def build_messages(self, input_text: str) -> List[Dict]:
+    async def build_messages(self, input_text: str) -> List[Dict]:
         """生成一次 LLM 调用的消息列表：system + history + user"""
-        return self.build_call(input_text, dcp=False).messages
+        return (await self.build_call(input_text, dcp=False)).messages
 
-    def build_call(
+    async def build_call(
         self,
         input_text: str,
         *,
@@ -216,6 +216,9 @@ class Context:
         Args:
             input_text: 用户输入
             dcp: 是否应用上下文压缩；None = 跟随 self.dcp.enabled
+
+        注意：本方法必须保持 async —— 压缩策略可能需要调用模型/网络，
+        且它总是在运行中的事件循环里被调用，不能使用 asyncio.run。
         """
         messages: List[Dict] = []
 
@@ -225,11 +228,13 @@ class Context:
 
         history: List[Message] = self.history.get()
         if self.dcp.enabled if dcp is None else dcp:
-            import asyncio
             try:
-                history = asyncio.run(self.dcp.compress(history))
+                history = await self.dcp.compress(history)
             except NotImplementedError as e:
                 logger.warning(f"DCP 压缩未实现，原样注入: {e}")
+            except Exception as e:
+                # 压缩失败不能拖垮整轮对话：降级为原样注入
+                logger.error(f"DCP 压缩失败，降级为原样注入: {e}", exc_info=True)
 
         messages.extend(
             {"role": m.role, "content": m.content} for m in history
