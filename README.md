@@ -80,6 +80,22 @@ agent 手里的工具全部只读，且都过一层权限策略：
 
 评测：`uv run python evals/run.py --engine static`，任务集在 `evals/impact/tasks.json`（**labels 必须人工标注**）。
 
+### 看它跑得怎么样
+
+```bash
+uv run hy impact --base HEAD~1 --engine agent --trace traces/run.jsonl
+uv run hy trace traces/run.jsonl                                # 成本 / 延迟 / 工具质量 / 上下文归因
+uv run hy trace traces/run.jsonl --price-in 1 --price-out 2     # 按每百万 token 单价估算成本
+```
+
+`--trace` 写的是 jsonl 事件流（`run_start` / `llm_call` / `tool_result` / `run_end`），
+`hy trace` 把它聚合成四张表：总览、停止原因分布、上下文归因（system / tools / history /
+tool_result / current_input 各占多少）、工具质量（成功率、拒绝、超时、P50/P95）。
+
+字段名对齐 OpenTelemetry GenAI 语义约定，将来接 Jaeger / Langfuse 只需加一个 exporter。
+为什么现在不上 SigNoz：单用户、跑 CLI、一天几十次调用，一张表比一棵 span 树更快回答
+"这次 run 贵在哪、慢在哪、败在哪"；等 v0.4 无人值守巡检再评估后端。
+
 ## 配置
 
 所有配置都来自环境变量 / `.env`，且**惰性加载**：只 `import hy_agent` 不需要任何凭据，
@@ -149,7 +165,8 @@ src/hy_agent/
 ├── skills/       技能扫描/索引/懒加载/脚本执行（SkillManager + SkillSession）
 ├── mcp/          MCP 连接池（stdio/sse）、工具适配、资源读取
 ├── agents/       具体 Agent 实现（SimpleAgent）
-├── cli.py        `hy` 命令行入口
+├── cli.py        `hy` 命令行入口（impact / trace）
+├── trace.py      jsonl 事件流聚合：成本 / 延迟 / 工具质量 / 上下文归因
 └── config/       惰性配置（LLM / 日志）
 skills/           技能目录：<name>/skill.md + references/ + scripts/
 chapters/         机制索引：每个机制"失败案例 / 实验指标 / 现有差距"

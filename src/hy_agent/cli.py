@@ -47,6 +47,18 @@ def build_parser() -> argparse.ArgumentParser:
         "--trace", default=None, help="把 agent 事件流写到这个 jsonl 文件"
     )
     impact.add_argument("--max-rounds", type=int, default=12, help="agent 最大工具轮次")
+
+    trace = sub.add_parser(
+        "trace", help="聚合 jsonl 事件流：成本 / 延迟 / 工具质量 / 上下文归因"
+    )
+    trace.add_argument("path", help="事件流文件（hy impact --trace 产出的 jsonl）")
+    trace.add_argument("--json", action="store_true", help="输出 JSON 而不是 Markdown")
+    trace.add_argument(
+        "--price-in", type=float, default=0.0, help="输入 token 单价（每百万），用于估算成本"
+    )
+    trace.add_argument(
+        "--price-out", type=float, default=0.0, help="输出 token 单价（每百万），用于估算成本"
+    )
     return parser
 
 
@@ -125,12 +137,35 @@ def _print_report(report, *, as_json: bool) -> None:
         print(report.to_markdown())
 
 
+def _run_trace(args) -> int:
+    from .trace import load_events, summarize
+
+    path = Path(args.path)
+    if not path.exists():
+        print(f"[hy] 找不到事件流文件：{path}", file=sys.stderr)
+        return 2
+
+    events = load_events(path)
+    if not events:
+        print(f"[hy] {path} 里没有可解析的事件", file=sys.stderr)
+        return 2
+
+    summary = summarize(events)
+    if args.json:
+        print(json.dumps(summary.to_dict(), ensure_ascii=False, indent=2))
+    else:
+        print(summary.to_markdown(price_in=args.price_in, price_out=args.price_out))
+    return 0
+
+
 def main(argv: Optional[List[str]] = None) -> int:
     parser = build_parser()
     args = parser.parse_args(argv)
 
     if args.command == "impact":
         return _run_impact(args)
+    if args.command == "trace":
+        return _run_trace(args)
 
     parser.error(f"未知命令 {args.command}")
     return 2

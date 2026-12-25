@@ -145,10 +145,38 @@ class AgentRuntime:
         tool_failures = 0
         text = ""
         stop_reason = StopReason.EMPTY_RESPONSE
+        run_started = time.monotonic()
 
         while True:
+            # 记录"这次请求长什么样"：token 花在 system / 工具 / 历史 / 当前输入 各多少
+            budget = {}
+            try:
+                # 局部导入：core ↔ context 存在潜在环，放到运行期再解析
+                from ..context.budget import budget_report
+
+                budget = budget_report(messages, tools).categories
+            except Exception:  # 归因失败不能影响主流程
+                budget = {}
+
+            started_call = time.monotonic()
             response = await self.llm.chat(messages, tools=tools)
-            self._emit(events, "llm_call", round=rounds + 1, ok=bool(response))
+            latency_ms = int((time.monotonic() - started_call) * 1000)
+            call_usage = (response or {}).get("usage") or {}
+
+            self._emit(
+                events,
+                "llm_call",
+                round=rounds + 1,
+                ok=bool(response),
+                model=getattr(self.llm, "model", ""),
+                latency_ms=latency_ms,
+                prompt_tokens=int(call_usage.get("prompt_tokens") or 0),
+                completion_tokens=int(call_usage.get("completion_tokens") or 0),
+                messages=len(messages),
+                tools=len(tools) if tools else 0,
+                budget=budget,
+                finish_reason=(response or {}).get("finish_reason"),
+            )
 
             if not response:
                 llm_failures += 1
@@ -215,7 +243,17 @@ class AgentRuntime:
             usage=usage,
             events=events,
         )
-        self._emit(events, "run_end", stop_reason=stop_reason.value, rounds=rounds, usage=usage)
+        self._emit(
+            events,
+            "run_end",
+            stop_reason=stop_reason.value,
+            rounds=rounds,
+            duration_ms=int((time.monotonic() - run_started) * 1000),
+            usage=usage,
+            tool_calls=len(steps),
+            failed_tools=sum(1 for step in steps if not step.ok),
+            denied=sum(1 for step in steps if step.error == "denied"),
+        )
         logger.info(
             f"Agent(name={self.name}) 结束 | reason={stop_reason.value} "
             f"| rounds={rounds} | tools={len(steps)} | tokens={usage['total_tokens']}"

@@ -182,6 +182,39 @@ async def test_long_tool_result_is_truncated():
     assert len(tool_message["content"]) < 300
 
 
+async def test_events_carry_observability_fields():
+    """trace 里的字段就是监控能看到的全部：少了哪个，报表就瞎一块"""
+    from hy_agent.trace import summarize
+
+    llm = FakeLLM(
+        [
+            tool_round(usage={"prompt_tokens": 10, "completion_tokens": 2, "total_tokens": 12}),
+            final_round("完成", usage={"prompt_tokens": 8, "completion_tokens": 3, "total_tokens": 11}),
+        ]
+    )
+    llm.model = "fake-model"
+    runtime, context = make_runtime(llm, tools=[EchoTool()])
+
+    result = await runtime.run(context, "跑一下")
+
+    calls = [e for e in result.events if e["type"] == "llm_call"]
+    assert calls and calls[0]["model"] == "fake-model"
+    assert "latency_ms" in calls[0]
+    assert calls[0]["budget"]["current_input"] > 0
+    assert calls[0]["prompt_tokens"] >= 0
+
+    end = next(e for e in result.events if e["type"] == "run_end")
+    assert end["duration_ms"] >= 0
+    assert end["tool_calls"] == 1
+    assert end["stop_reason"] == "completed"
+
+    summary = summarize(result.events)
+    assert summary.runs == 1
+    assert summary.llm_calls == 2
+    assert summary.total_tokens == 23
+    assert summary.tools["echo"].calls == 1
+
+
 async def test_bash_policy_is_enforced_through_runtime():
     """真实策略挂在运行时上：写操作应被拒绝，而不是执行"""
     llm = FakeLLM([tool_round(name="bash", arguments={"cmd": "rm -rf /tmp/x"}), final_round("被拒了")])

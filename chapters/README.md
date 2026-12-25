@@ -63,9 +63,11 @@ chapters/sNN_<name>/
 **指标**：每轮 `prompt_tokens`、累计成本、四类占比、估算误差率。
 
 **现有差距**：`core/llm.py` 已回传 usage，`context/budget.py` 能做五类归因，
-但还没有"字符估算 vs 真实 token"的校准表，失败调用也不计入成本。
+`hy trace` 能把事件流聚合成报表；但还没有"字符估算 vs 真实 token"的校准表，
+失败调用也不计入成本。
 
-**产出**：`context/tokenizer.py`（估算 + 校准表）、`context/budget.py`（归因报告）、`traces/*.jsonl`。
+**产出**：`context/tokenizer.py`（估算 + 校准表）、`context/budget.py`（归因报告，已完成）、
+`trace.py` + `hy trace`（事件流聚合，已完成）、`traces/*.jsonl`。
 
 ---
 
