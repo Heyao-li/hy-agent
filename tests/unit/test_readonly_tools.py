@@ -7,6 +7,7 @@ from hy_agent.tools.builtin.readonly import (
     ListDirTool,
     PyIndexTool,
     ReadFileTool,
+    RunTestsTool,
 )
 
 
@@ -101,6 +102,22 @@ async def test_git_tools_work(git_repo):
 
     log = await GitLogTool(workspace).execute(limit=2)
     assert "swap" in log and "init" in log
+
+
+async def test_run_tests_really_executes_and_collects(git_repo):
+    """run_tests 是「该跑哪些测试」的验证工具，必须真跑一次，而不是只有单测断言它的参数"""
+    repo = git_repo
+    repo.write("tests/test_ok.py", "def test_ok():\n    assert 1 + 1 == 2\n")
+    repo.commit("add test")
+    tool = RunTestsTool(Workspace(repo.root))
+
+    run = await tool.execute(targets=["tests/test_ok.py"])
+    assert "exit=0" in run
+    assert "1 passed" in run
+
+    collect = await tool.execute(targets=["tests/test_ok.py"], collect_only=True)
+    assert "test_ok" in collect
+    assert "passed" not in collect
 
 
 async def test_py_index_tool_queries(git_repo):

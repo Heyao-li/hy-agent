@@ -48,7 +48,8 @@
 # 1) 生成候选（commit 列表 + 变更文件，labels 留空）
 uv run python evals/gen_tasks.py --count 10
 
-# 2) 人工补全每条的 labels.affected / labels.tests（预计半天，不能交给模型）
+# 2) 先读 docs/annotation.md 定标准，再用标注器逐条 y/n（预计 1 小时）
+uv run python evals/annotate.py --only-unlabelled
 
 # 3) 三档引擎跑同一批任务
 uv run python evals/run.py --engine static --out evals/impact/results-static.json

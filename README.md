@@ -78,7 +78,16 @@ agent 手里的工具全部只读，且都过一层权限策略：
 | `run_tests` | pytest，可 `collect_only` 验证测试真实存在 |
 | `bash` | 逃生舱：白名单命令 + 禁止重定向/管道/串联 |
 
-评测：`uv run python evals/run.py --engine static`，任务集在 `evals/impact/tasks.json`（**labels 必须人工标注**）。
+评测：`uv run python evals/run.py --engine static`，任务集在 `evals/impact/tasks.json`。
+
+标注流程（**labels 必须人工定，不能交给模型**）：
+
+```bash
+uv run python evals/gen_tasks.py --count 10        # 从历史 commit 生成候选
+uv run python evals/annotate.py                    # 逐条 y/n，写回 tasks.json
+```
+
+判定标准先读 [`docs/annotation.md`](docs/annotation.md)——没有统一规范，10 条标注彼此不可比。
 
 ### 看它跑得怎么样
 

@@ -84,8 +84,8 @@ chapters/sNN_<name>/
 
 **指标**：pass 率、轮次、token、耗时、失败类型（模型错/工具错/上下文溢出/框架错）。
 
-**现有差距**：`evals/` 已有指标脚本与任务模板，但只有 1 条示例任务，`labels` 尚未标注，
-agent / hybrid 两档还没有基线数字。
+**现有差距**：`evals/` 已有指标脚本、任务模板、标注规范（`docs/annotation.md`）与标注器，
+但只有 1 条示例任务，真实 `labels` 尚未标注，agent / hybrid 两档还没有基线数字。
 
 **产出**：`evals/tasks.yaml`、`evals/run.py`、`evals/baseline.md`。
 
