@@ -61,18 +61,25 @@ def evaluate_task(report: dict, labels: dict) -> dict:
     某一项没有标注（空列表）时该指标记 None，不计入平均，避免"没标注=满分"。
     文件预测取 `changed + affected` 的并集：变更文件本身一定"受影响"，
     有的引擎只报 changed（static），有的只报 affected（agent）。
+
+    模型没产出可解析 JSON（`parsed=False`）时一律按"没回答"计零：
+    否则 `changed` 并集会让一次超轮次、根本没交卷的运行拿满分（踩过）。
     """
-    predicted_files = list(report.get("changed", [])) + list(report.get("affected", []))
+    parsed = report.get("parsed", True)
+    if parsed:
+        predicted_files = list(report.get("changed", [])) + list(report.get("affected", []))
+        predicted_tests = [file_of(t) for t in report.get("tests", [])]
+    else:
+        predicted_files, predicted_tests = [], []
+
     files = prf(predicted_files, labels.get("affected", []))
     # 标注只到文件级，节点 id 归并到文件再比（否则 `x.py::test_y` 会被判成误报）
-    tests = prf(
-        [file_of(t) for t in report.get("tests", [])],
-        [file_of(t) for t in labels.get("tests", [])],
-    )
+    tests = prf(predicted_tests, [file_of(t) for t in labels.get("tests", [])])
 
     return {
         "files": files if labels.get("affected") else None,
         "tests": tests if labels.get("tests") else None,
+        "parsed": parsed,
     }
 
 
@@ -91,6 +98,7 @@ def aggregate(rows: List[dict]) -> dict:
     return {
         "tasks": len(scored),
         "scored_tasks": len(file_recall),
+        "unparsed": sum(1 for s in scored if s.get("parsed") is False),
         "file_recall": mean(file_recall),
         "file_precision": mean(file_precision),
         "test_recall": mean(test_recall),
@@ -105,24 +113,36 @@ def format_table(rows: List[dict], engine: str) -> str:
     lines = [
         f"### engine = `{engine}`",
         "",
-        "| 任务 | 文件 recall | 文件 precision | 测试 recall | 测试 precision | 漏测 |",
-        "|---|---|---|---|---|---|",
+        "| 任务 | 文件 recall | 文件 precision | 测试 recall | 测试 precision | 漏测 | 备注 |",
+        "|---|---|---|---|---|---|---|",
     ]
     for row in rows:
         score = row.get("score") or {}
         files = score.get("files") or {}
         tests = score.get("tests") or {}
         lines.append(
-            "| {name} | {fr} | {fp} | {tr} | {tp} | {miss} |".format(
+            "| {name} | {fr} | {fp} | {tr} | {tp} | {miss} | {note} |".format(
                 name=row.get("name", "?"),
                 fr=_fmt(files.get("recall")),
                 fp=_fmt(files.get("precision")),
                 tr=_fmt(tests.get("recall")),
                 tp=_fmt(tests.get("precision")),
                 miss=", ".join(f"`{m}`" for m in tests.get("missing", [])) or "-",
+                note=_note(row),
             )
         )
     return "\n".join(lines)
+
+
+def _note(row: dict) -> str:
+    """把"没交卷/被截断"写在分数旁边，避免把失败读成满分"""
+    score = row.get("score") or {}
+    if score.get("parsed") is False:
+        return "**未解析**（模型没交 JSON）"
+    stop = (row.get("report") or {}).get("stop_reason")
+    if stop and stop != "completed":
+        return f"stop={stop}（结果被截断）"
+    return "-"
 
 
 def _fmt(value) -> str:

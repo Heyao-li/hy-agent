@@ -30,6 +30,12 @@ DEFAULT_MAX_RESULT_CHARS = 8000
 FALLBACK_EMPTY = "未获取到模型回复"
 FALLBACK_TOOL_FAILURES = "工具调用连续失败,请稍后重试或换个问法"
 
+# 最后一轮前的强制收敛提醒：不加它，模型会一路探索到轮次用尽、一个字都不交
+CONVERGE_NUDGE = (
+    "工具轮次即将用尽。下一轮必须直接给出最终答案（按要求的 JSON 块），"
+    "不要再调用任何工具；信息不足就写进 risks。"
+)
+
 
 def _preview(value: Any, limit: int = 200) -> str:
     """把模型输出/工具参数压成一行预览，供 trace 诊断用（不参与任何判断）。"""
@@ -154,6 +160,7 @@ class AgentRuntime:
         rounds = 0
         llm_failures = 0
         tool_failures = 0
+        nudged = False
         text = ""
         stop_reason = StopReason.EMPTY_RESPONSE
         run_started = time.monotonic()
@@ -244,6 +251,11 @@ class AgentRuntime:
                 continue
 
             tool_failures = 0
+
+            # 倒数第二轮结束时提醒收敛：真实跑里模型会在 12 轮内一路探索、最后不交答案
+            if not nudged and rounds == max_rounds - 1:
+                messages.append({"role": "user", "content": CONVERGE_NUDGE})
+                nudged = True
 
         if not text:
             text = FALLBACK_EMPTY

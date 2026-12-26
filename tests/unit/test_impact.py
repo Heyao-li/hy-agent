@@ -126,6 +126,42 @@ def test_evaluate_task_folds_test_node_ids_to_files():
     assert scored["tests"]["recall"] == 1.0
 
 
+def test_evaluate_task_treats_unparsed_report_as_no_answer():
+    """超轮次没交 JSON 时，`changed` 并集会让它白拿满分——必须记零"""
+    report = {
+        "changed": ["a.py", "b.py"],
+        "affected": [],
+        "tests": [],
+        "parsed": False,
+    }
+    scored = evaluate_task(report, {"affected": ["a.py", "b.py"], "tests": []})
+
+    assert scored["parsed"] is False
+    assert scored["files"]["recall"] == 0.0
+    assert scored["files"]["precision"] == 0.0
+
+
+def test_format_table_flags_unparsed_and_truncated_rows():
+    from evals.metrics import format_table
+
+    rows = [
+        {
+            "name": "没交卷",
+            "score": {"files": {"recall": 0.0, "precision": 0.0}, "tests": None, "parsed": False},
+            "report": {"stop_reason": "max_rounds"},
+        },
+        {
+            "name": "被截断",
+            "score": {"files": {"recall": 1.0, "precision": 1.0}, "tests": None, "parsed": True},
+            "report": {"stop_reason": "max_rounds"},
+        },
+    ]
+    table = format_table(rows, "agent")
+
+    assert "未解析" in table
+    assert "stop=max_rounds" in table
+
+
 def test_aggregate_averages_per_task():
     rows = [
         {"score": {"files": {"recall": 1.0, "precision": 0.5}, "tests": None}},

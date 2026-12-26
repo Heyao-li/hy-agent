@@ -119,6 +119,21 @@ async def test_max_rounds_is_reported():
     assert len(result.steps) == 1
 
 
+async def test_converge_nudge_is_injected_before_last_round():
+    llm = FakeLLM([tool_round(), final_round("已收敛")])
+    runtime, context = make_runtime(llm, tools=[EchoTool()])
+
+    result = await runtime.run(context, "一直调工具", max_rounds=2)
+
+    assert result.stop_reason is StopReason.COMPLETED
+    assert result.text == "已收敛"
+    # 最后一轮前必须提醒收敛，否则模型会探索到轮次用尽、一个字都不交
+    last_call = llm.received[-1]
+    assert any(
+        m["role"] == "user" and "轮次即将用尽" in str(m.get("content")) for m in last_call
+    )
+
+
 async def test_llm_error_after_retries_keeps_user_input():
     llm = FakeLLM([None])
     runtime, context = make_runtime(llm)
