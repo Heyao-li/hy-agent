@@ -162,6 +162,23 @@ def test_format_table_flags_unparsed_and_truncated_rows():
     assert "stop=max_rounds" in table
 
 
+def test_labels_none_means_unlabelled_and_empty_list_is_answered():
+    """None=没标，[]=标了「没有」；空集标注必须计分，否则「正确留空」被悄悄跳过"""
+    report = {"changed": ["a.py"], "affected": [], "tests": []}
+
+    unlabelled = evaluate_task(report, {"affected": None, "tests": None})
+    assert unlabelled["files"] is None
+    assert unlabelled["tests"] is None
+
+    answered = evaluate_task(report, {"affected": None, "tests": []})
+    assert answered["tests"]["recall"] == 1.0
+    assert answered["tests"]["precision"] == 1.0
+
+    over_called = evaluate_task({"tests": ["tests/test_x.py"]}, {"tests": []})
+    assert over_called["tests"]["recall"] == 0.0
+    assert over_called["tests"]["precision"] == 0.0
+
+
 def test_aggregate_averages_per_task():
     rows = [
         {"score": {"files": {"recall": 1.0, "precision": 0.5}, "tests": None}},

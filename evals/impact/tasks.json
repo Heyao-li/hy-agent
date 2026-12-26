@@ -22,7 +22,22 @@
         ],
         "tests": []
       },
-      "note": "示例任务：这次提交把工具 schema 改成 OpenAI 格式，改动全部落在源码、仓库当时还没有 tests/。仅验证评测管线可运行。"
+      "note": "示例任务：这次提交把工具 schema 改成 OpenAI 格式，改动全部落在源码、仓库当时还没有 tests/。仅验证评测管线可运行。",
+      "labels_probe": {
+        "status": "no-tests",
+        "failed": [],
+        "changed_tests": [],
+        "rolled_back": [
+          "src/hy_agent/agents/simlpe_agent.py",
+          "src/hy_agent/core/llm.py",
+          "src/hy_agent/tools/base.py",
+          "src/hy_agent/tools/chain.py",
+          "src/hy_agent/tools/registry.py"
+        ],
+        "at": "2026-12-26",
+        "note": "该版本没有测试"
+      },
+      "tests_source": "revert-probe"
     },
     {
       "name": "2f7fa1e feat: 补标注规范与交互式标注器，并为 run_tests 工具补真实执行测试",
@@ -37,10 +52,33 @@
         "tests/unit/test_readonly_tools.py"
       ],
       "labels": {
-        "affected": [],
-        "tests": []
+        "affected": null,
+        "tests": [
+          "tests/unit/test_annotate.py",
+          "tests/unit/test_readonly_tools.py"
+        ]
       },
-      "note": "2f7fa1e 已用于 v0.1 首次真实运行的对照（看过 agent 输出），标注时容易受影响；标完单独看一眼，不当作盲标样本"
+      "note": "2f7fa1e 已用于 v0.1 首次真实运行的对照（看过 agent 输出），标注时容易受影响；标完单独看一眼，不当作盲标样本",
+      "labels_probe": {
+        "status": "ok",
+        "failed": [
+          "tests/unit/test_annotate.py"
+        ],
+        "changed_tests": [
+          "tests/unit/test_annotate.py",
+          "tests/unit/test_readonly_tools.py"
+        ],
+        "rolled_back": [
+          "README.md",
+          "chapters/README.md",
+          "docs/annotation.md",
+          "docs/results/impact-v0.1.md",
+          "evals/annotate.py"
+        ],
+        "at": "2026-12-26",
+        "note": "11 passed, 1 error in 0.77s"
+      },
+      "tests_source": "revert-probe"
     },
     {
       "name": "ac4351d feat: 补齐运行时可观测字段并新增 hy trace 聚合报表（成本/延迟/工具质量/上下文归因）",
@@ -56,10 +94,35 @@
         "tests/unit/test_trace.py"
       ],
       "labels": {
-        "affected": [],
-        "tests": []
+        "affected": null,
+        "tests": [
+          "tests/unit/test_runtime.py",
+          "tests/unit/test_trace.py"
+        ]
       },
-      "note": "人工标注：按 docs/annotation.md 判定 affected / tests，用 `uv run python evals/annotate.py` 逐条标（hint_changed 只是 diff 里直接改过的文件，不等于受影响集合）。"
+      "note": "人工标注：按 docs/annotation.md 判定 affected / tests，用 `uv run python evals/annotate.py` 逐条标（hint_changed 只是 diff 里直接改过的文件，不等于受影响集合）。",
+      "labels_probe": {
+        "status": "ok",
+        "failed": [
+          "tests/unit/test_runtime.py",
+          "tests/unit/test_trace.py"
+        ],
+        "changed_tests": [
+          "tests/unit/test_runtime.py",
+          "tests/unit/test_trace.py"
+        ],
+        "rolled_back": [
+          ".gitignore",
+          "README.md",
+          "chapters/README.md",
+          "src/hy_agent/cli.py",
+          "src/hy_agent/core/runtime.py",
+          "src/hy_agent/trace.py"
+        ],
+        "at": "2026-12-26",
+        "note": "1 failed, 9 passed, 1 error in 0.14s"
+      },
+      "tests_source": "revert-probe"
     },
     {
       "name": "e7c4d7a feat: 增强SimpleAgent工具调用能力和历史记录管理",
@@ -72,10 +135,30 @@
         "test_simple_agent.py"
       ],
       "labels": {
-        "affected": [],
-        "tests": []
+        "affected": null,
+        "tests": [
+          "test_simple_agent.py"
+        ]
       },
-      "note": "人工标注：按 docs/annotation.md 判定 affected / tests，用 `uv run python evals/annotate.py` 逐条标（hint_changed 只是 diff 里直接改过的文件，不等于受影响集合）。"
+      "note": "人工标注：按 docs/annotation.md 判定 affected / tests，用 `uv run python evals/annotate.py` 逐条标（hint_changed 只是 diff 里直接改过的文件，不等于受影响集合）。",
+      "labels_probe": {
+        "status": "ok",
+        "failed": [
+          "test_simple_agent.py"
+        ],
+        "changed_tests": [
+          "test_simple_agent.py"
+        ],
+        "rolled_back": [
+          "src/hy_agent/agents/simlpe_agent.py",
+          "src/hy_agent/tools/__init__.py",
+          "src/hy_agent/tools/builtin/__init__.py",
+          "src/hy_agent/tools/registry.py"
+        ],
+        "at": "2026-12-26",
+        "note": "1 error in 0.35s"
+      },
+      "tests_source": "revert-probe"
     },
     {
       "name": "c289d49 fix: 按首次真实 agent 运行的结果补 trace 诊断字段、修正轮次计数与变更文件缺失，并扩充评测任务生成",
@@ -93,10 +176,38 @@
         "tests/unit/test_runtime.py"
       ],
       "labels": {
-        "affected": [],
-        "tests": []
+        "affected": null,
+        "tests": [
+          "tests/unit/test_impact.py",
+          "tests/unit/test_runtime.py",
+          "tests/integration/test_llm_e2e.py"
+        ]
       },
-      "note": "人工标注：按 docs/annotation.md 判定 affected / tests，用 `uv run python evals/annotate.py` 逐条标（hint_changed 只是 diff 里直接改过的文件，不等于受影响集合）。"
+      "note": "人工标注：按 docs/annotation.md 判定 affected / tests，用 `uv run python evals/annotate.py` 逐条标（hint_changed 只是 diff 里直接改过的文件，不等于受影响集合）。",
+      "labels_probe": {
+        "status": "ok",
+        "failed": [
+          "tests/unit/test_impact.py",
+          "tests/unit/test_runtime.py"
+        ],
+        "changed_tests": [
+          "tests/integration/test_llm_e2e.py",
+          "tests/unit/test_impact.py",
+          "tests/unit/test_runtime.py"
+        ],
+        "rolled_back": [
+          "docs/results/impact-v0.1.md",
+          "evals/gen_tasks.py",
+          "evals/impact/tasks.json",
+          "evals/metrics.py",
+          "evals/run.py",
+          "src/hy_agent/core/runtime.py",
+          "src/hy_agent/tasks/impact.py"
+        ],
+        "at": "2026-12-26",
+        "note": "2 failed, 21 passed, 3 skipped in 0.26s"
+      },
+      "tests_source": "revert-probe"
     },
     {
       "name": "e7711c2 fix: 补齐打包安装与配置惰性加载，修复 DCP 异步崩溃并将测试迁移到 pytest",
@@ -126,10 +237,54 @@
         "uv.lock"
       ],
       "labels": {
-        "affected": [],
-        "tests": []
+        "affected": null,
+        "tests": [
+          "tests/unit/test_config_lazy.py",
+          "tests/unit/test_context.py",
+          "tests/e2e_test.py",
+          "tests/integration/test_llm_e2e.py",
+          "tests/integration/test_mcp_e2e.py",
+          "tests/unit/test_skills.py",
+          "tests/unit/test_tool_loop.py",
+          "tests/unit/test_tools.py"
+        ]
       },
-      "note": "人工标注：按 docs/annotation.md 判定 affected / tests，用 `uv run python evals/annotate.py` 逐条标（hint_changed 只是 diff 里直接改过的文件，不等于受影响集合）。"
+      "note": "人工标注：按 docs/annotation.md 判定 affected / tests，用 `uv run python evals/annotate.py` 逐条标（hint_changed 只是 diff 里直接改过的文件，不等于受影响集合）。",
+      "labels_probe": {
+        "status": "ok",
+        "failed": [
+          "tests/unit/test_config_lazy.py",
+          "tests/unit/test_context.py"
+        ],
+        "changed_tests": [
+          "tests/e2e_test.py",
+          "tests/integration/test_llm_e2e.py",
+          "tests/integration/test_mcp_e2e.py",
+          "tests/unit/test_config_lazy.py",
+          "tests/unit/test_context.py",
+          "tests/unit/test_skills.py",
+          "tests/unit/test_tool_loop.py",
+          "tests/unit/test_tools.py"
+        ],
+        "rolled_back": [
+          ".env.example",
+          ".gitignore",
+          "README.md",
+          "pyproject.toml",
+          "src/hy_agent/config/__init__.py",
+          "src/hy_agent/config/llm_settings.py",
+          "src/hy_agent/config/log_settings.py",
+          "src/hy_agent/context/context.py",
+          "src/hy_agent/core/agent.py",
+          "src/hy_agent/core/llm.py",
+          "src/hy_agent/core/logger.py",
+          "src/hy_agent/py.typed",
+          "uv.lock"
+        ],
+        "at": "2026-12-26",
+        "note": "8 failed, 30 passed, 4 warnings in 9.18s"
+      },
+      "tests_source": "revert-probe"
     },
     {
       "name": "7519ed2 清楚旧的冗余的代码",
@@ -154,10 +309,39 @@
         "uv.lock"
       ],
       "labels": {
-        "affected": [],
-        "tests": []
+        "affected": null,
+        "tests": [
+          "tests/e2e_test.py"
+        ]
       },
-      "note": "人工标注：按 docs/annotation.md 判定 affected / tests，用 `uv run python evals/annotate.py` 逐条标（hint_changed 只是 diff 里直接改过的文件，不等于受影响集合）。"
+      "note": "人工标注：按 docs/annotation.md 判定 affected / tests，用 `uv run python evals/annotate.py` 逐条标（hint_changed 只是 diff 里直接改过的文件，不等于受影响集合）。",
+      "labels_probe": {
+        "status": "ok",
+        "failed": [],
+        "changed_tests": [
+          "tests/e2e_test.py"
+        ],
+        "rolled_back": [
+          "src/_init__.py",
+          "src/hy_agent/context/__init__.py",
+          "src/hy_agent/context/context.py",
+          "src/hy_agent/context/providers.py",
+          "src/hy_agent/core/__init__.py",
+          "src/hy_agent/core/agent.py",
+          "src/hy_agent/core/component.py",
+          "src/hy_agent/core/context.py",
+          "src/hy_agent/mcp/component.py",
+          "src/hy_agent/skills/component.py",
+          "src/hy_agent/tools/__init__.py",
+          "src/hy_agent/tools/async_excutor.py",
+          "src/hy_agent/tools/chain.py",
+          "src/hy_agent/tools/registry.py",
+          "uv.lock"
+        ],
+        "at": "2026-12-26",
+        "note": "2 passed in 0.39s"
+      },
+      "tests_source": "revert-probe"
     }
   ]
 }

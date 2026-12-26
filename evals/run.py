@@ -83,8 +83,8 @@ async def main_async(args) -> int:
         scored = evaluate_task(report, task.get("labels") or {})
         rows.append({"name": task.get("name") or task["base"], "score": scored, "report": report})
         labels = task.get("labels") or {}
-        # labels 是 {"affected": [], "tests": []} 也truthy，得看里面有没有东西
-        labelled = bool(labels.get("affected") or labels.get("tests"))
+        # labels 里 None = 未标注，[] = 已标注为「没有」（两个维度分开看）
+        labelled = any(labels.get(key) is not None for key in ("affected", "tests"))
         mark = "" if labelled else "（未标注）"
         print(f"[{args.engine}] {task.get('name') or task['base']} {mark}", file=sys.stderr)
 

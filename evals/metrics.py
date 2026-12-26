@@ -30,9 +30,18 @@ def file_of(path: str) -> str:
 
 
 def prf(predicted: Sequence[str], truth: Sequence[str]) -> dict:
-    """单个任务的 precision / recall / f1"""
+    """单个任务的 precision / recall / f1
+
+    两边都为空时按 1.0 处理：标注为「没有测试」而引擎也说「没有」，这是全对。
+    """
     pred = set(normalize_paths(predicted))
     gold = set(normalize_paths(truth))
+
+    if not pred and not gold:
+        return {
+            "precision": 1.0, "recall": 1.0, "f1": 1.0,
+            "tp": 0, "fp": 0, "fn": 0, "missing": [], "extra": [],
+        }
 
     tp = len(pred & gold)
     fp = len(pred - gold)
@@ -58,7 +67,8 @@ def evaluate_task(report: dict, labels: dict) -> dict:
     """用一条任务的标注评估一份报告
 
     labels 形如 {"affected": [...], "tests": [...]}；
-    某一项没有标注（空列表）时该指标记 None，不计入平均，避免"没标注=满分"。
+    `None` 表示这项没标注（不计入平均），`[]` 表示已标注为「没有」——
+    两者必须分开，否则「正确答案是空集」的任务会被悄悄跳过（踩过）。
     文件预测取 `changed + affected` 的并集：变更文件本身一定"受影响"，
     有的引擎只报 changed（static），有的只报 affected（agent）。
 
@@ -72,13 +82,13 @@ def evaluate_task(report: dict, labels: dict) -> dict:
     else:
         predicted_files, predicted_tests = [], []
 
-    files = prf(predicted_files, labels.get("affected", []))
+    files = prf(predicted_files, labels.get("affected") or [])
     # 标注只到文件级，节点 id 归并到文件再比（否则 `x.py::test_y` 会被判成误报）
-    tests = prf(predicted_tests, [file_of(t) for t in labels.get("tests", [])])
+    tests = prf(predicted_tests, [file_of(t) for t in labels.get("tests") or []])
 
     return {
-        "files": files if labels.get("affected") else None,
-        "tests": tests if labels.get("tests") else None,
+        "files": files if labels.get("affected") is not None else None,
+        "tests": tests if labels.get("tests") is not None else None,
         "parsed": parsed,
     }
 
@@ -97,7 +107,9 @@ def aggregate(rows: List[dict]) -> dict:
 
     return {
         "tasks": len(scored),
-        "scored_tasks": len(file_recall),
+        "scored_tasks": sum(1 for s in scored if s.get("files") or s.get("tests")),
+        "file_scored": len(file_recall),
+        "test_scored": len(test_recall),
         "unparsed": sum(1 for s in scored if s.get("parsed") is False),
         "file_recall": mean(file_recall),
         "file_precision": mean(file_precision),

@@ -59,7 +59,8 @@ def build_task(sha: str, date: str, subject: str, files: List[dict]) -> dict:
         "name": f"{sha} {subject}",
         "base": f"{sha}~1..{sha}",
         "hint_changed": [f["path"] for f in files],
-        "labels": {"affected": [], "tests": []},
+        # None = 未标注；[] = 已标注为「没有」。两者不能混
+        "labels": {"affected": None, "tests": None},
         "note": (
             "人工标注：按 docs/annotation.md 判定 affected / tests，"
             "用 `uv run python evals/annotate.py` 逐条标（hint_changed 只是 diff 里直接改过的文件，"
