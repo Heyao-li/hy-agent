@@ -20,8 +20,9 @@ ROOT = Path(__file__).resolve().parents[1]
 DEFAULT_OUT = ROOT / "evals" / "impact" / "tasks.json"
 
 # 太小的改动没有分析价值，太大的改动人工标注成本过高
+# 上限放到 25：本仓库历史浅（9 个非 merge commit），严格卡 15 会让评测集只剩 4 条
 MIN_FILES = 1
-MAX_FILES = 15
+MAX_FILES = 25
 
 
 def git(args: List[str]) -> str:

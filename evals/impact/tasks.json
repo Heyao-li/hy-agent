@@ -40,7 +40,7 @@
         "affected": [],
         "tests": []
       },
-      "note": "人工标注：按 docs/annotation.md 判定 affected / tests，用 `uv run python evals/annotate.py` 逐条标（hint_changed 只是 diff 里直接改过的文件，不等于受影响集合）。"
+      "note": "2f7fa1e 已用于 v0.1 首次真实运行的对照（看过 agent 输出），标注时容易受影响；标完单独看一眼，不当作盲标样本"
     },
     {
       "name": "ac4351d feat: 补齐运行时可观测字段并新增 hy trace 聚合报表（成本/延迟/工具质量/上下文归因）",
@@ -70,6 +70,88 @@
         "src/hy_agent/tools/builtin/__init__.py",
         "src/hy_agent/tools/registry.py",
         "test_simple_agent.py"
+      ],
+      "labels": {
+        "affected": [],
+        "tests": []
+      },
+      "note": "人工标注：按 docs/annotation.md 判定 affected / tests，用 `uv run python evals/annotate.py` 逐条标（hint_changed 只是 diff 里直接改过的文件，不等于受影响集合）。"
+    },
+    {
+      "name": "c289d49 fix: 按首次真实 agent 运行的结果补 trace 诊断字段、修正轮次计数与变更文件缺失，并扩充评测任务生成",
+      "base": "c289d49~1..c289d49",
+      "hint_changed": [
+        "docs/results/impact-v0.1.md",
+        "evals/gen_tasks.py",
+        "evals/impact/tasks.json",
+        "evals/metrics.py",
+        "evals/run.py",
+        "src/hy_agent/core/runtime.py",
+        "src/hy_agent/tasks/impact.py",
+        "tests/integration/test_llm_e2e.py",
+        "tests/unit/test_impact.py",
+        "tests/unit/test_runtime.py"
+      ],
+      "labels": {
+        "affected": [],
+        "tests": []
+      },
+      "note": "人工标注：按 docs/annotation.md 判定 affected / tests，用 `uv run python evals/annotate.py` 逐条标（hint_changed 只是 diff 里直接改过的文件，不等于受影响集合）。"
+    },
+    {
+      "name": "e7711c2 fix: 补齐打包安装与配置惰性加载，修复 DCP 异步崩溃并将测试迁移到 pytest",
+      "base": "e7711c2~1..e7711c2",
+      "hint_changed": [
+        ".env.example",
+        ".gitignore",
+        "README.md",
+        "pyproject.toml",
+        "src/hy_agent/config/__init__.py",
+        "src/hy_agent/config/llm_settings.py",
+        "src/hy_agent/config/log_settings.py",
+        "src/hy_agent/context/context.py",
+        "src/hy_agent/core/agent.py",
+        "src/hy_agent/core/llm.py",
+        "src/hy_agent/core/logger.py",
+        "src/hy_agent/py.typed",
+        "tests/conftest.py",
+        "tests/e2e_test.py",
+        "tests/integration/test_llm_e2e.py",
+        "tests/integration/test_mcp_e2e.py",
+        "tests/unit/test_config_lazy.py",
+        "tests/unit/test_context.py",
+        "tests/unit/test_skills.py",
+        "tests/unit/test_tool_loop.py",
+        "tests/unit/test_tools.py",
+        "uv.lock"
+      ],
+      "labels": {
+        "affected": [],
+        "tests": []
+      },
+      "note": "人工标注：按 docs/annotation.md 判定 affected / tests，用 `uv run python evals/annotate.py` 逐条标（hint_changed 只是 diff 里直接改过的文件，不等于受影响集合）。"
+    },
+    {
+      "name": "7519ed2 清楚旧的冗余的代码",
+      "base": "7519ed2~1..7519ed2",
+      "hint_changed": [
+        "src/_init__.py",
+        "src/hy_agent/context/__init__.py",
+        "src/hy_agent/context/context.py",
+        "src/hy_agent/context/providers.py",
+        "src/hy_agent/core/__init__.py",
+        "src/hy_agent/core/agent.py",
+        "src/hy_agent/core/component.py",
+        "src/hy_agent/core/context.py",
+        "src/hy_agent/mcp/component.py",
+        "src/hy_agent/skills/component.py",
+        "src/hy_agent/tools/__init__.py",
+        "src/hy_agent/tools/async_excutor.py",
+        "src/hy_agent/tools/chain.py",
+        "src/hy_agent/tools/registry.py",
+        "tests/e2e_mcp_server.py",
+        "tests/e2e_test.py",
+        "uv.lock"
       ],
       "labels": {
         "affected": [],
