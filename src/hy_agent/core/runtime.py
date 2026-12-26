@@ -81,6 +81,8 @@ class RunResult:
     steps: List[StepRecord] = field(default_factory=list)
     usage: Dict[str, int] = field(default_factory=dict)
     events: List[Dict[str, Any]] = field(default_factory=list)
+    # 完整对话（system/user/assistant/tool），用于事后审阅"模型到底看到了什么、说了什么"
+    messages: List[Dict[str, Any]] = field(default_factory=list)
 
     @property
     def tool_failures(self) -> int:
@@ -254,6 +256,7 @@ class AgentRuntime:
             steps=steps,
             usage=usage,
             events=events,
+            messages=list(messages),
         )
         self._emit(
             events,

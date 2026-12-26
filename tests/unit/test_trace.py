@@ -114,6 +114,67 @@ def test_empty_trace_does_not_crash():
     assert summary.to_markdown().startswith("# Trace 聚合")
 
 
+def test_timeline_shows_what_model_said_and_called():
+    from hy_agent.trace import format_timeline
+
+    events = [
+        {"type": "run_start", "input": "分析影响面", "name": "hy-impact"},
+        {
+            "type": "llm_call",
+            "round": 1,
+            "prompt_tokens": 100,
+            "completion_tokens": 10,
+            "latency_ms": 500,
+            "finish_reason": "tool_calls",
+            "content": "先看 diff",
+            "tool_names": ["git_diff"],
+        },
+        {"type": "tool_result", "tool": "git_diff", "ok": True, "chars": 30, "duration_ms": 4, "args": '{"base": "HEAD~1"}'},
+        {"type": "run_end", "stop_reason": "completed", "rounds": 1, "usage": {"total_tokens": 110}},
+    ]
+
+    md = format_timeline(events)
+
+    assert "第 1 轮" in md
+    assert "先看 diff" in md          # 模型的动机
+    assert "git_diff" in md           # 调了什么
+    assert '{"base": "HEAD~1"}' in md  # 参数
+    assert "stop_reason=`completed`" in md
+    # 旧事件流没有 content 字段时不能崩
+    assert "（旧事件流未记录）" in format_timeline([{"type": "llm_call", "round": 1}])
+
+
+def test_transcript_keeps_every_message(tmp_path):
+    from hy_agent.cli import _write_transcript
+    from hy_agent.core.runtime import RunResult, StopReason
+
+    result = RunResult(
+        text="完成",
+        stop_reason=StopReason.COMPLETED,
+        rounds=1,
+        messages=[
+            {"role": "system", "content": "你是只读助手"},
+            {"role": "user", "content": "看这次 diff"},
+            {
+                "role": "assistant",
+                "content": None,
+                "tool_calls": [{"function": {"name": "git_diff", "arguments": '{"base":"HEAD~1"}'}}],
+            },
+            {"role": "tool", "tool_call_id": "c1", "content": "```py\nprint(1)\n```"},
+            {"role": "assistant", "content": "完成"},
+        ],
+    )
+    path = tmp_path / "run.md"
+
+    _write_transcript(result, path, title="演示")
+    text = path.read_text(encoding="utf-8")
+
+    assert text.count("## ") == 5          # 每条消息都落下来
+    assert "你是只读助手" in text
+    assert "git_diff" in text              # 工具调用参数
+    assert "````text" in text              # 内容自带围栏时不能撑破格式
+
+
 def test_load_events_skips_bad_lines(tmp_path):
     target = tmp_path / "trace.jsonl"
     target.write_text(

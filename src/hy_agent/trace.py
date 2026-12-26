@@ -213,6 +213,69 @@ class TraceSummary:
         return "\n".join(lines)
 
 
+def format_timeline(events: Iterable[dict]) -> str:
+    """按时间顺序展开事件流：每轮模型说了什么、想调什么、工具回了什么
+
+    聚合表回答"贵在哪"，时间线回答"它到底干了什么"——诊断跑偏必须看这个。
+    旧事件流没有 content/tool_names/args 字段，这里会显示"（未记录）"，不报错。
+    """
+    lines: List[str] = ["# 事件时间线", ""]
+    rounds = 0
+
+    for event in events or []:
+        kind = event.get("type")
+
+        if kind == "run_start":
+            lines += [
+                "## run_start",
+                "",
+                f"- agent：`{event.get('name')}`",
+                f"- 输入：{event.get('input')}",
+                "",
+            ]
+
+        elif kind == "llm_call":
+            rounds += 1
+            lines.append(f"## 第 {rounds} 轮 · LLM")
+            lines.append("")
+            lines.append(
+                f"- token：prompt {event.get('prompt_tokens')} / completion "
+                f"{event.get('completion_tokens')} · 延迟 {event.get('latency_ms')} ms · "
+                f"finish={event.get('finish_reason')}"
+            )
+            content = event.get("content")
+            if content:
+                lines.append(f"- 模型说：{content}")
+            elif "content" in event:
+                lines.append("- 模型说：（没有文本，只发了工具调用）")
+            else:
+                lines.append("- 模型说：（旧事件流未记录）")
+            names = event.get("tool_names") or []
+            if names:
+                lines.append("- 想调：" + "、".join(f"`{name}`" for name in names))
+            lines.append("")
+
+        elif kind == "tool_result":
+            status = "ok" if event.get("ok") else str(event.get("error") or "失败")
+            args = event.get("args")
+            lines.append(
+                f"- ← `{event.get('tool')}` {status} · {event.get('chars')} 字符 · "
+                f"{event.get('duration_ms')} ms · 参数 `{args if args else '（未记录）'}`"
+            )
+
+        elif kind == "run_end":
+            lines += [
+                "",
+                "## run_end",
+                "",
+                f"- stop_reason=`{event.get('stop_reason')}` · rounds={event.get('rounds')} · "
+                f"工具调用={event.get('tool_calls')} · 失败={event.get('failed_tools')} · "
+                f"token={event.get('usage')}",
+            ]
+
+    return "\n".join(lines)
+
+
 def percentile(values: Iterable[int], q: float) -> int:
     """整数百分位（空列表返回 0；不插值，取最近位次）"""
     items = sorted(values or [])
