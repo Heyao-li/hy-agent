@@ -105,6 +105,63 @@ def test_names(root: Path, path: str, limit: int = 8) -> str:
     return "\n".join(f"  - {name}" for name in names[:limit])
 
 
+def _fence(text: str, lang: str = "text", indent: str = "") -> List[str]:
+    """包一段代码块；内容自带 ``` 时用更长的围栏，避免格式被撑破"""
+    fence = "````" if "```" in text else "```"
+    body = "\n".join(indent + line for line in text.splitlines())
+    return [f"{indent}{fence}{lang}", body, f"{indent}{fence}"]
+
+
+def worksheet(task: dict, root: Path, number: int) -> str:
+    """把一条任务摊成 Markdown：只给事实（diff + 候选），判定留给人
+
+    交互式标注适合坐在终端里的场景；工作单适合"先读一遍再整体判断"，
+    或者把标注交给另一个人时，让对方不用装环境也能看到全部依据。
+    """
+    changed, dependents, tests = build_candidates(task, root)
+    # 改了测试文件本身时，静态引擎不会把它算进「建议测试」——这是它的盲点，
+    # 工作单要主动提示，否则标注会漏（v0.1 首次跑 agent 时正是这条差异）
+    changed_tests = [p for p in changed if Path(p).name.startswith("test_")]
+    lines: List[str] = [
+        f"## {number}. {task.get('name') or task['base']}",
+        "",
+        f"- 区间：`{task['base']}`",
+        f"- 直接改过 {len(changed)} 个文件 · 依赖方候选 {len(dependents)} 个 · "
+        f"测试候选 {len(tests)} 个（另有 {len(changed_tests)} 个测试文件就在 diff 里）",
+        "",
+        "### 一、diff 里直接改过的文件（按规范：无条件算 affected）",
+    ]
+    for path in changed:
+        lines += ["", f"#### `{path}`", ""]
+        lines += _fence(diff_preview(root, task["base"], path), "diff")
+
+    if dependents:
+        lines += [
+            "",
+            "### 二、静态候选：依赖方（逐个判断：导入失败？行为变？描述过期？）",
+        ]
+        for path in dependents:
+            lines += ["", f"- `{path}`"]
+            evidence = import_evidence(root, path)
+            if evidence:
+                lines += _fence(evidence, "text", indent="  ")
+
+    if tests or changed_tests:
+        lines += ["", "### 三、静态候选：测试（跑它能发现这次改动的错误吗）"]
+        for path in changed_tests:
+            lines += [
+                "",
+                f"- `{path}` ← **它本身就在 diff 里**（规范 §4：改了测试就得跑它，"
+                "静态引擎不会把它列进候选）",
+                test_names(root, path),
+            ]
+        for path in tests:
+            lines += ["", f"- `{path}`", test_names(root, path)]
+
+    lines += ["", "### 四、我的判定（一行一个路径，空格分隔；没有就留空）", "", "affected:", "", "tests:", ""]
+    return "\n".join(lines)
+
+
 def annotate_task(
     task: dict,
     root: Path,
@@ -181,6 +238,9 @@ def main(argv: Optional[List[str]] = None) -> int:
     parser.add_argument("--root", default=str(ROOT))
     parser.add_argument("--max", type=int, default=0, help="最多标几条（0=全部）")
     parser.add_argument("--only-unlabelled", action="store_true")
+    parser.add_argument(
+        "--worksheet", default=None, help="只生成 Markdown 工作单（给人工读），不进入交互"
+    )
     args = parser.parse_args(argv)
 
     path = Path(args.tasks)
@@ -200,6 +260,25 @@ def main(argv: Optional[List[str]] = None) -> int:
         pending = pending[: args.max]
     if not pending:
         print("没有待标注的任务。", file=sys.stderr)
+        return 0
+
+    if args.worksheet:
+        target = Path(args.worksheet)
+        parts = [
+            "# 标注工作单",
+            "",
+            f"> 待标 {len(pending)} 条 · 判定标准 `docs/annotation.md` · "
+            "本文件只列事实（diff + 静态候选），判定由人完成",
+            "",
+            "怎么交卷：把每条的「四、我的判定」填好发回，"
+            "或直接在对话里回「第 1 条 affected=... tests=...」，由人转录进 tasks.json。",
+            "",
+        ]
+        for index, task in enumerate(pending, 1):
+            parts += [worksheet(task, root, index)]
+        target.parent.mkdir(parents=True, exist_ok=True)
+        target.write_text("\n".join(parts) + "\n", encoding="utf-8")
+        print(f"已写入 {target}（{len(pending)} 条待标注，含 diff 与候选）")
         return 0
 
     done = 0

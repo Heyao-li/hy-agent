@@ -42,6 +42,21 @@ def test_candidates_split_changed_and_dependents(git_repo):
     assert tests == ["tests/test_core.py"]
 
 
+def test_worksheet_lists_facts_and_leaves_judgement_blank(git_repo):
+    """工作单只给事实：diff、候选、判定模板；不许替人下结论"""
+    task = seed(git_repo)
+
+    sheet = annotate.worksheet(task, git_repo.root, 1)
+
+    assert "## 1. swap" in sheet
+    assert "`pkg/core.py`" in sheet          # 改过的文件
+    assert "+    return b + a" in sheet      # diff 原文
+    assert "pkg/use.py" in sheet             # 依赖方候选
+    assert "tests/test_core.py" in sheet     # 测试候选
+    assert "affected:" in sheet and "tests:" in sheet   # 等人工填
+    assert "已记录" not in sheet             # 不能出现"已判定"的字样
+
+
 def test_annotate_accepts_everything(git_repo):
     task = seed(git_repo)
 
