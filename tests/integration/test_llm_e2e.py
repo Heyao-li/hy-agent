@@ -26,11 +26,15 @@ skip_no_llm = pytest.mark.skipif(
 
 @skip_no_llm
 async def test_chat_connectivity():
-    """连通性探针：Key 错/网络不通时这里必须失败，而不是静默 PASS"""
+    """连通性探针：Key 错/网络不通时这里必须失败，而不是静默 PASS
+
+    max_tokens 不能给太小：带推理的模型会先花 completion token 思考，
+    预算不够时 content 直接为空、finish_reason=length（踩过一次）。
+    """
     llm = LLM()
     response = await llm.chat(
         [{"role": "user", "content": "只回复两个字：收到"}],
-        max_tokens=32,
+        max_tokens=300,
     )
     assert response is not None, "模型调用失败（检查 Key / BASE_URL / 网络）"
     assert (response["content"] or "").strip(), "模型返回了空内容"

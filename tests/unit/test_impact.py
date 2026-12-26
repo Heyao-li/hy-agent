@@ -115,6 +115,17 @@ def test_evaluate_task_skips_unlabelled_dimensions():
     assert scored["tests"] is None
 
 
+def test_evaluate_task_folds_test_node_ids_to_files():
+    """agent 常给 `x.py::test_y`，标注只到文件级，不能算误报"""
+    scored = evaluate_task(
+        {"tests": ["tests/test_a.py::test_one", "tests/test_a.py::test_two", "tests/test_b.py"]},
+        {"tests": ["tests/test_a.py"]},
+    )
+    assert scored["tests"]["tp"] == 1
+    assert scored["tests"]["fp"] == 1
+    assert scored["tests"]["recall"] == 1.0
+
+
 def test_aggregate_averages_per_task():
     rows = [
         {"score": {"files": {"recall": 1.0, "precision": 0.5}, "tests": None}},

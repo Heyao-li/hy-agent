@@ -24,6 +24,11 @@ def normalize_paths(paths: Iterable[str]) -> List[str]:
     return list(seen)
 
 
+def file_of(path: str) -> str:
+    """把 `tests/x.py::test_y` 归到文件级（标注规范只到文件）"""
+    return str(path).split("::", 1)[0]
+
+
 def prf(predicted: Sequence[str], truth: Sequence[str]) -> dict:
     """单个任务的 precision / recall / f1"""
     pred = set(normalize_paths(predicted))
@@ -59,7 +64,11 @@ def evaluate_task(report: dict, labels: dict) -> dict:
     """
     predicted_files = list(report.get("changed", [])) + list(report.get("affected", []))
     files = prf(predicted_files, labels.get("affected", []))
-    tests = prf(report.get("tests", []), labels.get("tests", []))
+    # 标注只到文件级，节点 id 归并到文件再比（否则 `x.py::test_y` 会被判成误报）
+    tests = prf(
+        [file_of(t) for t in report.get("tests", [])],
+        [file_of(t) for t in labels.get("tests", [])],
+    )
 
     return {
         "files": files if labels.get("affected") else None,

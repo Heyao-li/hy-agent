@@ -1,5 +1,5 @@
 {
-  "note": "评测集。base 用 `A..B` 形式的 git range；labels 必须人工标注后才计入分数。示例任务只用来跑通流程，不能用来下结论。",
+  "note": "评测集：base 用 `A..B` 形式的 git range；labels 必须人工标注后才计入分数。",
   "tasks": [
     {
       "name": "c2b2e90 工具兼容 openai schema 格式",
@@ -23,6 +23,59 @@
         "tests": []
       },
       "note": "示例任务：这次提交把工具 schema 改成 OpenAI 格式，改动全部落在源码、仓库当时还没有 tests/。仅验证评测管线可运行。"
+    },
+    {
+      "name": "2f7fa1e feat: 补标注规范与交互式标注器，并为 run_tests 工具补真实执行测试",
+      "base": "2f7fa1e~1..2f7fa1e",
+      "hint_changed": [
+        "README.md",
+        "chapters/README.md",
+        "docs/annotation.md",
+        "docs/results/impact-v0.1.md",
+        "evals/annotate.py",
+        "tests/unit/test_annotate.py",
+        "tests/unit/test_readonly_tools.py"
+      ],
+      "labels": {
+        "affected": [],
+        "tests": []
+      },
+      "note": "人工标注：按 docs/annotation.md 判定 affected / tests，用 `uv run python evals/annotate.py` 逐条标（hint_changed 只是 diff 里直接改过的文件，不等于受影响集合）。"
+    },
+    {
+      "name": "ac4351d feat: 补齐运行时可观测字段并新增 hy trace 聚合报表（成本/延迟/工具质量/上下文归因）",
+      "base": "ac4351d~1..ac4351d",
+      "hint_changed": [
+        ".gitignore",
+        "README.md",
+        "chapters/README.md",
+        "src/hy_agent/cli.py",
+        "src/hy_agent/core/runtime.py",
+        "src/hy_agent/trace.py",
+        "tests/unit/test_runtime.py",
+        "tests/unit/test_trace.py"
+      ],
+      "labels": {
+        "affected": [],
+        "tests": []
+      },
+      "note": "人工标注：按 docs/annotation.md 判定 affected / tests，用 `uv run python evals/annotate.py` 逐条标（hint_changed 只是 diff 里直接改过的文件，不等于受影响集合）。"
+    },
+    {
+      "name": "e7c4d7a feat: 增强SimpleAgent工具调用能力和历史记录管理",
+      "base": "e7c4d7a~1..e7c4d7a",
+      "hint_changed": [
+        "src/hy_agent/agents/simlpe_agent.py",
+        "src/hy_agent/tools/__init__.py",
+        "src/hy_agent/tools/builtin/__init__.py",
+        "src/hy_agent/tools/registry.py",
+        "test_simple_agent.py"
+      ],
+      "labels": {
+        "affected": [],
+        "tests": []
+      },
+      "note": "人工标注：按 docs/annotation.md 判定 affected / tests，用 `uv run python evals/annotate.py` 逐条标（hint_changed 只是 diff 里直接改过的文件，不等于受影响集合）。"
     }
   ]
 }

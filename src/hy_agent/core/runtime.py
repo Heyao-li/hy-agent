@@ -12,6 +12,7 @@ Agent 只负责装配，循环本身在这里。
 from __future__ import annotations
 
 import asyncio
+import json
 import time
 from dataclasses import dataclass, field
 from enum import Enum
@@ -28,6 +29,14 @@ DEFAULT_MAX_RESULT_CHARS = 8000
 
 FALLBACK_EMPTY = "未获取到模型回复"
 FALLBACK_TOOL_FAILURES = "工具调用连续失败,请稍后重试或换个问法"
+
+
+def _preview(value: Any, limit: int = 200) -> str:
+    """把模型输出/工具参数压成一行预览，供 trace 诊断用（不参与任何判断）。"""
+    if value is None:
+        return ""
+    text = " ".join(str(value).split())
+    return text if len(text) <= limit else text[:limit] + "…"
 
 
 class StopReason(str, Enum):
@@ -163,6 +172,8 @@ class AgentRuntime:
             latency_ms = int((time.monotonic() - started_call) * 1000)
             call_usage = (response or {}).get("usage") or {}
 
+            tool_calls = (response or {}).get("tool_calls")
+            # 记录模型这一轮"说了什么、想调什么"：没有它，trace 只能看到结果，看不到动机
             self._emit(
                 events,
                 "llm_call",
@@ -176,6 +187,8 @@ class AgentRuntime:
                 tools=len(tools) if tools else 0,
                 budget=budget,
                 finish_reason=(response or {}).get("finish_reason"),
+                content=_preview((response or {}).get("content")),
+                tool_names=[str(tc.get("name")) for tc in (tool_calls or [])],
             )
 
             if not response:
@@ -187,7 +200,6 @@ class AgentRuntime:
 
             self._add_usage(usage, response.get("usage"))
 
-            tool_calls = response.get("tool_calls")
             if not tool_calls:
                 text = (response.get("content") or "").strip()
                 stop_reason = StopReason.COMPLETED if text else StopReason.EMPTY_RESPONSE
@@ -199,10 +211,10 @@ class AgentRuntime:
                 stop_reason = StopReason.COMPLETED if text else StopReason.EMPTY_RESPONSE
                 break
 
-            rounds += 1
-            if rounds > max_rounds:
+            if rounds >= max_rounds:
                 stop_reason = StopReason.MAX_ROUNDS
                 break
+            rounds += 1
 
             messages.append(response["message"])
             round_failed = False
@@ -279,7 +291,8 @@ class AgentRuntime:
             if not decision.allow:
                 content = f"工具 {name} 被权限策略拒绝: {decision.reason}"
                 return content, self._step(
-                    round_no, name, False, started, content, error="denied", events=events
+                    round_no, name, False, started, content,
+                    error="denied", events=events, args=arguments,
                 )
 
         try:
@@ -289,17 +302,20 @@ class AgentRuntime:
             text = raw if isinstance(raw, str) else str(raw)
             content = self._truncate(text)
             return content, self._step(
-                round_no, name, True, started, content, error=None, events=events
+                round_no, name, True, started, content,
+                error=None, events=events, args=arguments,
             )
         except asyncio.TimeoutError:
             content = f"工具 {name} 执行超时（>{self.tool_timeout:g}s），请缩小任务范围后重试"
             return content, self._step(
-                round_no, name, False, started, content, error="timeout", events=events
+                round_no, name, False, started, content,
+                error="timeout", events=events, args=arguments,
             )
         except Exception as e:  # noqa: BLE001 - 报错要回填给模型，不能中断整轮
             content = f"工具 {name} 执行失败(报错信息请参考以下内容修正后再试):\n{e}"
             return content, self._step(
-                round_no, name, False, started, content, error="exception", events=events
+                round_no, name, False, started, content,
+                error="exception", events=events, args=arguments,
             )
 
     def _step(
@@ -312,6 +328,7 @@ class AgentRuntime:
         *,
         error: Optional[str],
         events: List[Dict[str, Any]],
+        args: Optional[Dict[str, Any]] = None,
     ) -> StepRecord:
         duration_ms = int((time.monotonic() - started) * 1000)
         step = StepRecord(
@@ -331,6 +348,8 @@ class AgentRuntime:
             duration_ms=duration_ms,
             chars=step.chars,
             error=error,
+            # 参数是诊断"为什么调错/为什么绕圈"的唯一线索
+            args=_preview(json.dumps(args or {}, ensure_ascii=False), 300),
         )
         return step
 

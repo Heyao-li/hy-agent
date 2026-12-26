@@ -60,8 +60,9 @@ def build_task(sha: str, date: str, subject: str, files: List[dict]) -> dict:
         "hint_changed": [f["path"] for f in files],
         "labels": {"affected": [], "tests": []},
         "note": (
-            "人工补全 labels：affected=真实会被这次改动影响的文件（含调用方、配置、文档）；"
-            "tests=应该运行的测试。hint_changed 只是 diff 里直接改过的文件，不等于受影响集合。"
+            "人工标注：按 docs/annotation.md 判定 affected / tests，"
+            "用 `uv run python evals/annotate.py` 逐条标（hint_changed 只是 diff 里直接改过的文件，"
+            "不等于受影响集合）。"
         ),
     }
 
@@ -71,19 +72,40 @@ def main(argv=None) -> int:
     parser.add_argument("--count", type=int, default=10)
     parser.add_argument("--out", default=str(DEFAULT_OUT))
     parser.add_argument("--force", action="store_true", help="覆盖已存在的任务文件")
+    parser.add_argument(
+        "--append",
+        action="store_true",
+        help="在已有任务文件后追加（保留已标注的条目，按 base 去重）",
+    )
     args = parser.parse_args(argv)
 
     out = Path(args.out)
-    if out.exists() and not args.force:
-        print(f"{out} 已存在。加 --force 覆盖，或直接手工编辑。", file=sys.stderr)
+    if out.exists() and not (args.force or args.append):
+        print(f"{out} 已存在。加 --force 覆盖、--append 追加，或直接手工编辑。", file=sys.stderr)
         return 2
 
     tasks = []
-    for sha, date, subject in recent_commits(args.count):
-        files = changed_in_commit(sha)
+    if args.append and out.exists():
+        try:
+            existing = json.loads(out.read_text(encoding="utf-8"))
+            tasks = [t for t in (existing.get("tasks") or []) if isinstance(t, dict)]
+        except (OSError, json.JSONDecodeError):
+            tasks = []
+    seen = {t.get("base") for t in tasks}
+
+    for sha, date, subject in recent_commits(args.count + len(seen)):
+        base = f"{sha}~1..{sha}"
+        if base in seen:
+            continue
+        try:
+            files = changed_in_commit(sha)
+        except SystemExit:
+            # 根提交没有父版本，凑不出 `A..B` 区间，直接跳过
+            continue
         if not (MIN_FILES <= len(files) <= MAX_FILES):
             continue
         tasks.append(build_task(sha, date, subject, files))
+        seen.add(base)
         if len(tasks) >= args.count:
             break
 

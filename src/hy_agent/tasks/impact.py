@@ -69,6 +69,8 @@ class ImpactReport:
     symbols: Dict[str, List[str]] = field(default_factory=dict)
     risks: List[str] = field(default_factory=list)
     evidence: List[str] = field(default_factory=list)
+    # 模型是否产出了可解析的 JSON：评测要区分"模型说没影响"和"模型没按格式输出"
+    parsed: bool = True
 
     def to_dict(self) -> dict:
         return {
@@ -80,6 +82,7 @@ class ImpactReport:
             "symbols": self.symbols,
             "risks": self.risks,
             "evidence": self.evidence,
+            "parsed": self.parsed,
         }
 
     def to_markdown(self) -> str:
@@ -227,6 +230,7 @@ def parse_agent_report(
             payload = None
 
     if not isinstance(payload, dict):
+        report.parsed = False
         report.risks.append("模型输出里没有可解析的 JSON 块，无法评估")
         return report
 
@@ -270,10 +274,17 @@ async def agent_impact(
     )
     result = await runtime.run(
         context,
-        f"分析这次变更的影响面。base = {base}（用 git_diff 从这里开始看）。",
+        (
+            f"分析这次变更的影响面。base = {base}（用 git_diff 从这里开始看）。\n"
+            f"预算：最多 {max_rounds} 轮工具调用，轮次过半后开始收敛；"
+            f"最后一条消息必须是 JSON 块。"
+        ),
         max_rounds=max_rounds,
     )
-    return result, parse_agent_report(result.text, base=base)
+    report = parse_agent_report(result.text, base=base)
+    # 变更文件是确定性事实（git 说了算），不该依赖模型复述
+    report.changed = [item.path for item in git.changed_files(base, cwd=workspace.root)]
+    return result, report
 
 
 async def hybrid_impact(
@@ -310,9 +321,18 @@ async def hybrid_impact(
         (
             f"分析这次变更的影响面。base = {base}。\n"
             f"静态分析的初步结果如下，请用工具验证、纠正、补全，"
-            f"不要直接照抄（它可能漏掉动态引用与非 Python 文件）：\n{hint}"
+            f"不要直接照抄（它可能漏掉动态引用与非 Python 文件）：\n{hint}\n"
+            f"预算：最多 {max_rounds} 轮工具调用，轮次过半后开始收敛；"
+            f"最后一条消息必须是 JSON 块。"
         ),
         max_rounds=max_rounds,
     )
     report = parse_agent_report(result.text, base=base, engine="hybrid")
+    report.changed = baseline.changed
+    if not report.parsed:
+        # hybrid 的底线：agent 崩了也不能比 static 更差
+        report.affected = baseline.affected
+        report.tests = baseline.tests
+        report.symbols = baseline.symbols
+        report.risks.append("agent 没有产出可解析的 JSON，已回退到静态分析结果")
     return result, report

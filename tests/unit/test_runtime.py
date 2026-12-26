@@ -107,13 +107,16 @@ async def test_tool_result_is_backfilled_and_usage_accumulated():
 
 
 async def test_max_rounds_is_reported():
-    llm = FakeLLM([tool_round()])
+    llm = FakeLLM([tool_round(), tool_round(call_id="call_2")])
     runtime, context = make_runtime(llm, tools=[EchoTool()])
 
     result = await runtime.run(context, "无限调工具", max_rounds=1)
 
     assert result.stop_reason is StopReason.MAX_ROUNDS
     assert result.text  # 有兜底文案，不是空串
+    # rounds 记录的是"真正执行过的工具轮次"，不能把被拦下的那一轮算进去
+    assert result.rounds == 1
+    assert len(result.steps) == 1
 
 
 async def test_llm_error_after_retries_keeps_user_input():
